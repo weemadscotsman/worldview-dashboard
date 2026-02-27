@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>// OMNISCIENT_NET :: GLOBAL_STRATEGIC_VIEW //</title>
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
+    <link href="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/satellite.js/4.1.3/satellite.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Rajdhani:wght@300;500;700&display=swap');
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --neon-cyan: #00f0ff;
+            --neon-pink: #ff00ff;
+            --neon-amber: #ffaa00;
+            --neon-red: #ff0040;
+            --neon-green: #00ff88;
+            --neon-purple: #9d00ff;
+            --neon-blue: #0088ff;
+            --dark-bg: #000208;
+        }
+        
+        body { 
+            background: var(--dark-bg); 
+            color: var(--neon-cyan); 
+            font-family: 'Share Tech Mono', monospace; 
+            overflow: hidden;
+        }
+        
+        #cesiumContainer { 
+            position: absolute; 
+            top: 0; left: 0; 
+            width: 100%; height: 100%;
+            filter: contrast(1.2) saturate(1.1) brightness(0.95);
+        }
+        
+        /* CRT Effects */
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.1),
+                rgba(0, 0, 0, 0.1) 1px,
+                transparent 1px,
+                transparent 2px
+            );
+            pointer-events: none;
+            z-index: 1000;
+        }
+        
+        .vignette {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.7) 100%);
+            pointer-events: none;
+            z-index: 999;
+        }
+        
+        /* HUD Elements */
+        .header {
+            position: fixed;
+            top: 0; left: 50%;
+            transform: translateX(-50%);
+            padding: 25px 80px;
+            background: rgba(0, 5, 16, 0.95);
+            border-bottom: 2px solid var(--neon-cyan);
+            clip-path: polygon(0 0, 100% 0, 95% 100%, 5% 100%);
+            z-index: 200;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 26px;
+            letter-spacing: 12px;
+            text-shadow: 0 0 15px var(--neon-cyan);
+            animation: textFlicker 3s infinite;
+        }
+        
+        @keyframes textFlicker {
+            0%, 100% { opacity: 1; }
+            92% { opacity: 1; } 93% { opacity: 0.8; } 94% { opacity: 1; }
+            96% { opacity: 0.6; } 97% { opacity: 1; }
+        }
+        
+        .panel {
+            position: fixed;
+            top: 120px; bottom: 120px;
+            width: 380px;
+            background: rgba(0, 5, 16, 0.92);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 240, 255, 0.2);
+            z-index: 200;
+            transition: all 0.3s ease;
+            overflow-y: auto;
+        }
+        
+        .panel.left { left: 0; border-radius: 0 20px 20px 0; border-left: none; }
+        .panel.right { right: 0; border-radius: 20px 0 0 20px; border-right: none; }
+        
+        .panel-header {
+            background: rgba(0, 240, 255, 0.12);
+            padding: 15px 25px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 13px;
+            letter-spacing: 3px;
+            border-bottom: 1px solid rgba(0, 240, 255, 0.3);
+        }
+        
+        .panel-content { padding: 20px; }
+        
+        /* Terminal */
+        .terminal {
+            position: fixed;
+            left: 400px; bottom: 40px;
+            right: 400px; height: 180px;
+            background: rgba(0, 8, 4, 0.95);
+            border: 1px solid var(--neon-green);
+            z-index: 150;
+            padding: 15px;
+            font-size: 11px;
+            overflow-y: hidden;
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.15);
+        }
+        
+        .terminal-header {
+            color: var(--neon-green);
+            border-bottom: 1px solid rgba(0, 255, 136, 0.3);
+            margin-bottom: 10px;
+            padding-bottom: 5px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 10px;
+            display: flex; justify-content: space-between;
+        }
+        
+        .terminal-body {
+            height: calc(100% - 25px);
+            overflow-y: auto;
+        }
+        
+        .terminal-line { margin-bottom: 4px; border-left: 2px solid transparent; padding-left: 10px; }
+        .terminal-line:hover { border-left-color: var(--neon-green); background: rgba(0, 255, 136, 0.05); }
+        
+        /* Coords */
+        .coords {
+            position: fixed;
+            right: 40px; top: 40px;
+            background: rgba(0, 5, 16, 0.9);
+            padding: 20px 30px;
+            border-right: 5px solid var(--neon-cyan);
+            z-index: 200;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 16px;
+            text-align: right;
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.1);
+        }
+        
+        .coords .label { font-size: 9px; opacity: 0.6; margin-bottom: 5px; }
+        
+        /* Layer Buttons */
+        .layer-btn {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 15px 20px;
+            margin-bottom: 10px;
+            background: rgba(0, 240, 255, 0.04);
+            border: 1px solid rgba(0, 240, 255, 0.15);
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .layer-btn::after {
+            content: ''; position: absolute; left: 0; bottom: 0; width: 0; height: 2px;
+            background: var(--neon-cyan); transition: width 0.3s;
+        }
+        
+        .layer-btn.active {
+            background: rgba(0, 240, 255, 0.18);
+            border-color: rgba(0, 240, 255, 0.4);
+        }
+        
+        .layer-btn.active::after { width: 100%; }
+        
+        .layer-btn:hover { background: rgba(0, 240, 255, 0.12); }
+        
+        .layer-btn .count {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--neon-green);
+        }
+        
+        /* Target Card */
+        .target-card {
+            position: fixed;
+            top: 50%; right: 420px;
+            transform: translateY(-50%);
+            width: 420px;
+            background: rgba(0, 5, 16, 0.98);
+            border: 1px solid var(--neon-pink);
+            z-index: 500;
+            display: none;
+            padding: 30px;
+            box-shadow: 0 0 60px rgba(255, 0, 255, 0.4);
+            clip-path: polygon(0 0, 100% 0, 100% calc(100% - 30px), calc(100% - 30px) 100%, 0 100%);
+        }
+        
+        .target-card.active { display: block; animation: holoFlicker 0.4s; }
+        @keyframes holoFlicker { 0% { opacity: 0; } 10% { opacity: 0.8; } 20% { opacity: 0.3; } 100% { opacity: 1; } }
+        
+        .target-card h2 { font-family: 'Orbitron', sans-serif; letter-spacing: 5px; font-size: 18px; margin-bottom: 20px; }
+        
+        .target-row {
+            display: flex; justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 0, 255, 0.2);
+            font-size: 13px;
+        }
+        
+        .target-btn {
+            background: var(--neon-pink); border: none; padding: 15px;
+            color: #000; font-family: 'Orbitron', sans-serif; font-weight: 900;
+            cursor: pointer; width: 100%; margin-top: 25px;
+            letter-spacing: 3px; transition: all 0.3s;
+        }
+        
+        .target-btn:hover { box-shadow: 0 0 25px var(--neon-pink); transform: scale(1.02); }
+        
+        .cesium-viewer-bottom, .cesium-viewer-toolbar, .cesium-widget-credits { display: none !important; }
+    </style>
+</head>
+<body>
+    <div id="cesiumContainer"></div>
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+    
+    <div class="header">
+        <h1>OMNICIENT_NET</h1>
+    </div>
+    
+    <div class="coords">
+        <div class="label">VECTOR_POSITION</div>
+        <span id="ui-lat">00.0000</span> // <span id="ui-lon">00.0000</span><br>
+        <div class="label" style="margin-top: 10px;">ELEVATION</div>
+        <span id="ui-alt">00000</span>M
+    </div>
+    
+    <div class="panel left">
+        <div class="panel-header">SENSOR_ARRAYS</div>
+        <div class="panel-content" id="layer-list"></div>
+    </div>
+    
+    <div class="panel right">
+        <div class="panel-header">NEURAL_ANALYSIS</div>
+        <div class="panel-content" id="analysis-content">
+            <div id="diag-bars"></div>
+            <div id="global-stats" style="margin-top: 30px; font-size: 12px; color: rgba(0,240,255,0.6);">
+                SYSTEM_STATUS: <span style="color: var(--neon-green);">OPTIMIZED</span><br>
+                NEURAL_LINK: <span style="color: var(--neon-green);">STABLE</span><br>
+                INTEL_FLOW: <span id="intel-flow">0.0</span> KB/S
+            </div>
+        </div>
+    </div>
+    
+    <div class="terminal">
+        <div class="terminal-header">
+            <span>LIVE_TELEMETRY_STREAM</span>
+            <span>SECURE_LINK // ACTIVE</span>
+        </div>
+        <div class="terminal-body" id="terminal-feed"></div>
+    </div>
+    
+    <div class="target-card" id="target-card">
+        <h2 style="color: var(--neon-pink);">TARGET_ACQUIRED</h2>
+        <div id="target-info"></div>
+        <button class="target-btn" onclick="document.getElementById('target-card').classList.remove('active')">DISCONNECT_LINK</button>
+    </div>
+
+    <script>
+        let viewer, ws;
+        let activeLayers = { satellites: true, flights: true, military: true, transit: true, earthquakes: true, wildfires: true, volcanoes: true, traffic: true, cctv: true, gdacs: true, maritime: true };
+        let historyStore = { flights: new Map(), military: new Map(), satellites: new Map() };
+        let entities = {};
+        let satelliteEntities = new Map();
+        
+        const layers = [
+            { id: 'satellites', label: 'ORBITAL_NODES', color: '#00f0ff' },
+            { id: 'flights', label: 'AERIAL_SWARM', color: '#ffffff' },
+            { id: 'military', label: 'TACTICAL_ASSETS', color: '#ff0040' },
+            { id: 'traffic', label: 'TRAFFIC_MATRIX', color: '#ffaa00' },
+            { id: 'transit', label: 'GROUND_NODES', color: '#00ff88' },
+            { id: 'earthquakes', label: 'SEISMIC_PULSE', color: '#ff8800' },
+            { id: 'wildfires', label: 'THERMAL_BLOOM', color: '#ff4400' },
+            { id: 'volcanoes', label: 'GEO_THERMAL', color: '#ff00ff' },
+            { id: 'maritime', label: 'MARITIME_SIGS', color: '#0088ff' },
+            { id: 'cctv', label: 'OPTICAL_GRID', color: '#00ffff' },
+            { id: 'gdacs', label: 'GLOBAL_ALERTS', color: '#ff0000' }
+        ];
+
+        async function init() {
+            pushToFeed('SYSTEM', 'Initializing Global Tactical Datascape...', '#00f0ff');
+            
+            const config = await fetch('/api/config').then(r => r.json()).catch(() => ({}));
+            if (config.cesiumToken) Cesium.Ion.defaultAccessToken = config.cesiumToken;
+            
+            viewer = new Cesium.Viewer('cesiumContainer', {
+                animation: false, timeline: false, infoBox: false,
+                selectionIndicator: false, navigationHelpButton: false,
+                sceneModePicker: false, homeButton: false, geocoder: false,
+                baseLayerPicker: false, skyAtmosphere: false, baseLayer: false,
+                terrainProvider: await Cesium.createWorldTerrainAsync()
+            });
+            
+            viewer.imageryLayers.addImageryProvider(
+                new Cesium.UrlTemplateImageryProvider({
+                    url: 'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png'
+                })
+            );
+            
+            layers.forEach(createLayerButton);
+            setupWebSocket();
+            setupInteraction();
+            setupSatellitePropagation();
+            
+            viewer.clock.onTick.addEventListener(() => {
+                const pos = viewer.camera.positionCartographic;
+                document.getElementById('ui-lat').innerText = Cesium.Math.toDegrees(pos.latitude).toFixed(4);
+                document.getElementById('ui-lon').innerText = Cesium.Math.toDegrees(pos.longitude).toFixed(4);
+                document.getElementById('ui-alt').innerText = Math.round(pos.height);
+                document.getElementById('intel-flow').innerText = (Math.random() * 50 + 150).toFixed(1);
+            });
+            
+            pushToFeed('SYSTEM', 'Neural Link Established. System Online.', '#00ff88');
+        }
+
+        function createLayerButton(l) {
+            const btn = document.createElement('div');
+            btn.className = 'layer-btn active';
+            btn.id = `btn-${l.id}`;
+            btn.innerHTML = `<span>${l.label}</span><span class="count" id="count-${l.id}">0</span>`;
+            btn.onclick = () => {
+                activeLayers[l.id] = !activeLayers[l.id];
+                btn.classList.toggle('active');
+                if (entities[l.id]) entities[l.id].forEach(e => e.show = activeLayers[l.id]);
+                if (l.id === 'satellites') satelliteEntities.forEach(e => e.show = activeLayers[l.id]);
+            };
+            document.getElementById('layer-list').appendChild(btn);
+            
+            const bar = document.createElement('div');
+            bar.style = `height: 4px; background: rgba(0,240,255,0.1); margin-bottom: 15px; border-radius: 2px; overflow: hidden;`;
+            bar.innerHTML = `<div id="bar-${l.id}" style="height: 100%; width: 0%; background: ${l.color}; box-shadow: 0 0 10px ${l.color}; transition: width 0.5s;"></div>`;
+            document.getElementById('diag-bars').appendChild(bar);
+        }
+
+        function setupWebSocket() {
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${location.host}`);
+            
+            ws.onmessage = (e) => {
+                const msg = JSON.parse(e.data);
+                if (msg.type === 'update' || msg.type === 'init') {
+                    if (msg.data.history) {
+                        Object.entries(msg.data.history).forEach(([type, hist]) => {
+                            hist.forEach(([id, points]) => historyStore[type].set(id, points));
+                        });
+                    }
+                    
+                    layers.forEach(l => {
+                        if (msg.data[l.id]) {
+                            if (l.id === 'satellites') {
+                                updateSatellites(msg.data[l.id], l.color);
+                            } else {
+                                updateLayer(l.id, msg.data[l.id], l.color);
+                            }
+                        }
+                    });
+                }
+            };
+            
+            ws.onclose = () => {
+                pushToFeed('WARN', 'Neural Link Disconnected. Retrying...', '#ffaa00');
+                setTimeout(setupWebSocket, 3000);
+            };
+        }
+
+        function updateLayer(layerId, data, colorHex) {
+            if (!entities[layerId]) entities[layerId] = new Map();
+            const color = Cesium.Color.fromCssColorString(colorHex);
+            const currentIds = new Set();
+            
+            data.forEach(item => {
+                const id = item.id;
+                currentIds.add(id);
+                
+                if (entities[layerId].has(id)) {
+                    const e = entities[layerId].get(id);
+                    e.position = Cesium.Cartesian3.fromDegrees(item.lon, item.lat, item.alt || 500);
+                    e.properties.data = item;
+                    updateTrail(layerId, id, color);
+                } else {
+                    const e = viewer.entities.add({
+                        id: `${layerId}-${id}`,
+                        position: Cesium.Cartesian3.fromDegrees(item.lon, item.lat, item.alt || 500),
+                        point: { 
+                            pixelSize: 8, 
+                            color: color, 
+                            outlineColor: Cesium.Color.WHITE, 
+                            outlineWidth: 1,
+                            scaleByDistance: new Cesium.NearFarScalar(1000, 2, 10000000, 0.5)
+                        },
+                        properties: { layerId, data: item }
+                    });
+                    entities[layerId].set(id, e);
+                    updateTrail(layerId, id, color);
+                    predictFuturePath(layerId, id, item, color);
+                }
+            });
+            
+            // Cleanup old
+            entities[layerId].forEach((e, id) => {
+                if (!currentIds.has(id)) {
+                    viewer.entities.remove(e);
+                    viewer.entities.removeById(`trail-${layerId}-${id}`);
+                    viewer.entities.removeById(`predict-${layerId}-${id}`);
+                    entities[layerId].delete(id);
+                }
+            });
+            
+            document.getElementById(`count-${layerId}`).innerText = data.length;
+            document.getElementById(`bar-${layerId}`).style.width = Math.min(100, (data.length / 500) * 100) + '%';
+        }
+
+        function updateSatellites(data, colorHex) {
+            const color = Cesium.Color.fromCssColorString(colorHex);
+            const currentIds = new Set();
+            
+            data.forEach(item => {
+                const id = item.id;
+                currentIds.add(id);
+                
+                if (!satelliteEntities.has(id)) {
+                    const e = viewer.entities.add({
+                        id: `satellites-${id}`,
+                        point: { 
+                            pixelSize: 6, 
+                            color: color, 
+                            outlineColor: Cesium.Color.WHITE, 
+                            outlineWidth: 1 
+                        },
+                        label: {
+                            text: item.name,
+                            font: '10px Share Tech Mono',
+                            fillColor: Cesium.Color.WHITE,
+                            outlineColor: Cesium.Color.BLACK,
+                            outlineWidth: 2,
+                            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                            pixelOffset: new Cesium.Cartesian2(0, -15),
+                            showByDistance: new Cesium.NearFarScalar(0, 1, 1000000, 0)
+                        },
+                        properties: { layerId: 'satellites', data: item, tle: { tle1: item.tle1, tle2: item.tle2 } }
+                    });
+                    satelliteEntities.set(id, e);
+                    visualizeOrbit(id, item.tle1, item.tle2, color);
+                }
+            });
+            
+            satelliteEntities.forEach((e, id) => {
+                if (!currentIds.has(id)) {
+                    viewer.entities.remove(e);
+                    viewer.entities.removeById(`orbit-${id}`);
+                    satelliteEntities.delete(id);
+                }
+            });
+            
+            document.getElementById(`count-satellites`).innerText = data.length;
+            document.getElementById(`bar-satellites`).style.width = Math.min(100, (data.length / 1000) * 100) + '%';
+        }
+
+        function setupSatellitePropagation() {
+            viewer.clock.onTick.addEventListener(() => {
+                const now = new Date();
+                satelliteEntities.forEach(e => {
+                    const tle = e.properties.tle;
+                    if (!tle) return;
+                    
+                    const satrec = satellite.twoline2satrec(tle.tle1, tle.tle2);
+                    const posVel = satellite.propagate(satrec, now);
+                    const posEci = posVel.position;
+                    const gmst = satellite.gstime(now);
+                    
+                    if (posEci) {
+                        const posGd = satellite.eciToGeodetic(posEci, gmst);
+                        const lon = Cesium.Math.toDegrees(posGd.longitude);
+                        const lat = Cesium.Math.toDegrees(posGd.latitude);
+                        const alt = posGd.height * 1000;
+                        
+                        e.position = Cesium.Cartesian3.fromDegrees(lon, lat, alt);
+                        
+                        // Store current pos in data for target card
+                        const data = e.properties.data.getValue();
+                        data.lat = lat; data.lon = lon; data.alt = alt;
+                        e.properties.data = data;
+                    }
+                });
+            });
+        }
+
+        function updateTrail(layerId, id, color) {
+            if (!historyStore[layerId] || !historyStore[layerId].has(id)) return;
+            const points = historyStore[layerId].get(id);
+            if (points.length < 2) return;
+            
+            const trailId = `trail-${layerId}-${id}`;
+            const positions = points.map(p => Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.alt || 500));
+            
+            let trail = viewer.entities.getById(trailId);
+            if (trail) {
+                trail.polyline.positions = positions;
+            } else {
+                viewer.entities.add({
+                    id: trailId,
+                    polyline: {
+                        positions: positions,
+                        width: 2,
+                        material: new Cesium.PolylineGlowMaterialProperty({ glowPower: 0.15, color: color.withAlpha(0.6) }),
+                        clampToGround: layerId === 'transit' || layerId === 'traffic'
+                    }
+                });
+            }
+        }
+
+        function predictFuturePath(layerId, id, item, color) {
+            if (!item.velocity || item.heading === undefined || layerId === 'satellites') return;
+            
+            const predictId = `predict-${layerId}-${id}`;
+            const seconds = 300; 
+            const points = [];
+            const lat = item.lat * Math.PI / 180;
+            const lon = item.lon * Math.PI / 180;
+            const heading = item.heading * Math.PI / 180;
+            const R = 6371000;
+            
+            for (let t = 0; t <= seconds; t += 30) {
+                const d = item.velocity * t;
+                const lat2 = Math.asin(Math.sin(lat) * Math.cos(d/R) + Math.cos(lat) * Math.sin(d/R) * Math.cos(heading));
+                const lon2 = lon + Math.atan2(Math.sin(heading) * Math.sin(d/R) * Math.cos(lat), Math.cos(d/R) - Math.sin(lat) * Math.sin(lat2));
+                points.push(Cesium.Cartesian3.fromDegrees(lon2 * 180 / Math.PI, lat2 * 180 / Math.PI, item.alt || 500));
+            }
+            
+            let line = viewer.entities.getById(predictId);
+            if (line) {
+                line.polyline.positions = points;
+            } else {
+                viewer.entities.add({
+                    id: predictId,
+                    polyline: {
+                        positions: points,
+                        width: 1,
+                        material: new Cesium.PolylineDashMaterialProperty({ color: color.withAlpha(0.35) })
+                    }
+                });
+            }
+        }
+
+        function visualizeOrbit(id, tle1, tle2, color) {
+            try {
+                const satrec = satellite.twoline2satrec(tle1, tle2);
+                const orbitPoints = [];
+                const now = new Date();
+                
+                // One full orbit approx 90-100 mins
+                for (let i = 0; i <= 100; i++) { 
+                    const time = new Date(now.getTime() + i * 60000);
+                    const posVel = satellite.propagate(satrec, time);
+                    const posEci = posVel.position;
+                    const gmst = satellite.gstime(time);
+                    if (posEci) {
+                        const posGd = satellite.eciToGeodetic(posEci, gmst);
+                        orbitPoints.push(Cesium.Cartesian3.fromRadians(posGd.longitude, posGd.latitude, posGd.height * 1000));
+                    }
+                }
+                
+                viewer.entities.add({
+                    id: `orbit-${id}`,
+                    polyline: {
+                        positions: orbitPoints,
+                        width: 1,
+                        material: color.withAlpha(0.15)
+                    }
+                });
+            } catch (e) {}
+        }
+
+        function setupInteraction() {
+            const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+            handler.setInputAction((click) => {
+                const pick = viewer.scene.pick(click.position);
+                if (pick && pick.id && pick.id.properties) {
+                    const data = pick.id.properties.data.getValue();
+                    showTarget(data);
+                } else {
+                    document.getElementById('target-card').classList.remove('active');
+                }
+            }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+        }
+
+        function showTarget(data) {
+            const card = document.getElementById('target-card');
+            const info = document.getElementById('target-info');
+            let rows = '';
+            const add = (l, v) => rows += `<div class="target-row"><span>${l}</span><span>${v}</span></div>`;
+            
+            add('TARGET_ID', data.id || 'UNKNOWN');
+            if (data.name) add('NAME', data.name);
+            if (data.callsign) add('CALLSIGN', data.callsign);
+            if (data.type) add('TYPE', data.type);
+            if (data.alt !== undefined) add('ALTITUDE', Math.round(data.alt) + 'm');
+            if (data.velocity !== undefined) add('VELOCITY', Math.round(data.velocity) + 'm/s');
+            if (data.heading !== undefined) add('HEADING', Math.round(data.heading) + '°');
+            if (data.lat) add('LATITUDE', data.lat.toFixed(6));
+            if (data.lon) add('LONGITUDE', data.lon.toFixed(6));
+            if (data.countryName) add('COUNTRY', data.countryName);
+            if (data.severity) add('SEVERITY', data.severity);
+            if (data.road) add('ROAD', data.road);
+            
+            info.innerHTML = rows;
+            card.classList.add('active');
+            
+            pushToFeed('INTEL', `Analyzed target: ${data.id || data.name || 'UNKNOWN'}`, '#ff00ff');
+        }
+
+        function pushToFeed(type, text, color) {
+            const feed = document.getElementById('terminal-feed');
+            const line = document.createElement('div');
+            line.className = 'terminal-line';
+            line.innerHTML = `
+                <span style="color:rgba(0,255,136,0.4);">${new Date().toLocaleTimeString('en-US',{hour12:false})}</span> 
+                <span style="color:${color};font-weight:700;">[${type}]</span> 
+                <span style="color:#fff;">${text}</span>
+            `;
+            feed.prepend(line);
+            if (feed.childNodes.length > 50) feed.removeChild(feed.lastChild);
+        }
+
+        init();
+    </script>
+</body>
+</html>
